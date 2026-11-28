@@ -64,7 +64,8 @@ class UcodeRpcTests(unittest.TestCase):
             """
             let before = glob('/tmp/selective-vpn-rpc.*');
             let session = '0123456789abcdef0123456789abcdef';
-            let answer = api.apply.call({ args: { mode: 'managed', ubus_rpc_session: session } });
+            let args = { mode: 'managed', ubus_rpc_session: session };
+            let answer = api.apply.call({ args });
             check(answer.ok && answer.job);
             let first = api.job.call({ args: { id: answer.job } });
             check(first.state == 'running');
