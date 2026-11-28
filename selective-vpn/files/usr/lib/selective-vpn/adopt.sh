@@ -31,11 +31,27 @@ svpn_adopt_source() (
 # a certificate, key or password file next to an existing client
 svpn_adopt_file() (
 	[ "$#" -eq 1 ] || exit 1
-	case "$1" in /*) ;; *) exit 1 ;; esac
-	case "$1" in *[!a-zA-Z0-9_./-]*|*/../*|*/./*|*/..|*/.) exit 1 ;; esac
-	svpn_config_file "$1" && [ "$(wc -c < "$1")" -le 16384 ] || exit 1
-	[ "$(LC_ALL=C tr -d '\11\12\15\40-\176' < "$1" | wc -c)" -eq 0 ]
+	case "$1" in /*) ;; *) svpn_state_error "Use a full path for $1."; exit 1 ;; esac
+	case "$1" in *[!a-zA-Z0-9_./-]*|*/../*|*/./*|*/..|*/.)
+		svpn_state_error "Rename $1 to use only letters, digits and _ . / -"; exit 1 ;;
+	esac
+	[ -f "$1" ] || { svpn_state_error "$1 was not found."; exit 1; }
+	svpn_config_file "$1" || {
+		svpn_state_error "$1 and its folders must be owned by root, not writable by others and not links."; exit 1;
+	}
+	[ "$(wc -c < "$1")" -le 16384 ] || { svpn_state_error "$1 is larger than 16 KB."; exit 1; }
+	[ "$(LC_ALL=C tr -d '\11\12\15\40-\176' < "$1" | wc -c)" -eq 0 ] || {
+		svpn_state_error "$1 has characters that are not plain ASCII, such as a byte order mark."; exit 1;
+	}
 )
+
+# openvpn starts in the folder of its config file, so relative names are found there
+svpn_adopt_path() {
+	case "$2" in
+		/*|'') printf '%s\n' "$2" ;;
+		*) if [ -n "$1" ]; then printf '%s/%s\n' "${1%/*}" "$2"; else printf '%s\n' "$2"; fi ;;
+	esac
+}
 
 # what keeps a client from being used as it is, one code and detail per line
 svpn_client_check() (
@@ -82,9 +98,10 @@ svpn_profile_adopt() (
 		-f "$SVPN_LIBRARY_DIR/adopt.awk" "$work/client.conf" > "$work/assembled" || {
 		svpn_state_error 'The client configuration could not be read.'; exit 1;
 	}
+	source=$(cat "$work/path") || exit 1
 	tab=$(printf '\t')
 	while IFS="$tab" read -r name path direction; do
-		svpn_adopt_file "$path" || { svpn_state_error 'A certificate or key file of the client is missing or unsafe.'; exit 1; }
+		path=$(svpn_adopt_path "$source" "$path") && svpn_adopt_file "$path" || exit 1
 		{ printf '<%s>\n' "$name"; awk '{ sub(/\r$/, ""); print }' "$path"; printf '</%s>\n' "$name"; } >> "$work/assembled" || exit 1
 		if [ -n "$direction" ] && [ ! -s "$work/direction" ]; then
 			printf 'key-direction %s\n' "$direction" >> "$work/assembled" && printf 1 > "$work/direction" || exit 1
@@ -92,9 +109,9 @@ svpn_profile_adopt() (
 	done < "$work/refs"
 	bundle=$(svpn_profile_import "$tun" < "$work/assembled") || exit 1
 	printf 'adopted_client=%s\n' "$client" >> "$bundle/summary" || exit 1
-	path=$(head -n 1 "$work/credentials")
+	path=$(svpn_adopt_path "$source" "$(head -n 1 "$work/credentials")")
 	# a password file that fails the checks is left for the user to enter in LuCI
-	if [ -n "$path" ] && grep -qx 'auth_required=1' "$bundle/summary" && svpn_adopt_file "$path"; then
+	if [ -n "$path" ] && grep -qx 'auth_required=1' "$bundle/summary" && svpn_adopt_file "$path" 2>/dev/null; then
 		awk '{ sub(/\r$/, ""); print }' "$path" | svpn_profile_credentials "$bundle" > /dev/null 2>&1 || :
 	fi
 	printf '%s\n' "$bundle"

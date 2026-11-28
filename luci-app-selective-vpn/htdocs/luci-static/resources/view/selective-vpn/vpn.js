@@ -136,7 +136,9 @@ return view.extend({
 		if (!client)
 			throw new Error(_('Choose a client first.'));
 		this.message(_('Copying the client…'));
-		const result = await api.call('adopt_client', client).catch(() => {
+		const result = await api.call('adopt_client', client).catch(error => {
+			if (error.reason)
+				throw new Error(_('The client could not be copied.') + ' ' + error.reason);
 			throw new Error(_('The client could not be copied. Its certificate, key and password files must be readable by root and not writable by others, and the profile must pass the same checks as an upload.'));
 		});
 		if (!/^profile\.[a-zA-Z0-9]{8}$/.test(result.id))

@@ -70,7 +70,11 @@ return baseclass.extend({
 				if (!object(state.result) || (['status', 'doctor'].includes(name) ? state.result.schema !== 2 : state.result.ok !== true)) {
 					if (object(state.result) && Object.prototype.hasOwnProperty.call(failures, state.result.code))
 						throw new Error(failures[state.result.code]);
-					throw new Error(_('The operation failed. Check diagnostics over SSH.'));
+					const failure = new Error(_('The operation failed. Check diagnostics over SSH.'));
+					// the router's own words, for calls that say why they failed
+					if (object(state.result) && typeof state.result.reason === 'string')
+						failure.reason = state.result.reason.slice(0, 240);
+					throw failure;
 				}
 				return state.result;
 			}

@@ -21,6 +21,6 @@ Tunnel readiness does not establish that a selected connection uses the VPN. Che
 
 Selecting an existing client lists everything that keeps it from working as it is, such as a missing `route-nopull`, a `redirect-gateway` line or a plain `dev tun`. You can fix those in its configuration, or click **Copy into a managed profile**.
 
-Copying builds a profile from the client's `.ovpn` file, or from its LuCI options when it has no file. Certificate and key files it points to are copied inline, and a username and password file is copied when it is root-owned and holds just the two lines. The copy then gets the same checks and filtering as an upload. Your client is not changed.
+Copying builds a profile from the client's `.ovpn` file, or from its LuCI options when it has no file. Certificate and key files it points to, by full path or relative to the `.ovpn` file's folder, are copied inline, and a username and password file is copied when it is root-owned and holds just the two lines. The copy then gets the same checks and filtering as an upload. If a file or line fails a check, LuCI names it. Your client is not changed.
 
 When routing with the copied profile is applied, the old client is stopped and disabled, so only one connection to your provider is open. Disable or uninstall turns it back on and starts it again, unless you changed its enabled setting in the meantime.

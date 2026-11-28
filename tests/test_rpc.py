@@ -63,8 +63,8 @@ class RpcTests(unittest.TestCase):
         self.jshn.write_text(
             # like real jshn, which reads unset variables
             'json_init() { : "$JSON_PREFIX"; }\n'
-            "json_add_string() { :; }\n"
-            "json_add_boolean() { :; }\n"
+            'json_add_string() { echo "$1=$2" >> "$test_root/json"; }\n'
+            'json_add_boolean() { echo "$1=$2" >> "$test_root/json"; }\n'
             "json_dump() { printf '{}\\n'; }\n"
         )
         self.script = self.root / "rpc-bridge"
@@ -243,6 +243,25 @@ class RpcTests(unittest.TestCase):
             (self.stage / "client").write_text(value)
             self.assertNotEqual(self.run_bridge("client_check").returncode, 0)
             self.assertNotEqual(self.run_bridge("adopt_client").returncode, 0)
+
+    def test_failed_copy_says_why(self):
+        with self.load.open("a") as load:
+            load.write(
+                "svpn_select_tun() { echo tun_sv1; }\n"
+                "svpn_profile_adopt() {\n"
+                "  echo 'cp: noise' >&2\n"
+                "  printf '/etc/openvpn/ca.crt was not found.\\001\\n' >&2\n"
+                "  return 1\n"
+                "}\n"
+            )
+        self.field("client", "personal")
+        result = self.run_bridge("adopt_client")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertEqual(
+            (self.root / "json").read_text().splitlines()[-2:],
+            ["ok=0", "reason=/etc/openvpn/ca.crt was not found."],
+        )
+        self.assertEqual(list(self.root.glob("adopt.*")), [])
 
     def test_policy_import_saves_edited_rows_first(self):
         for name, value in {

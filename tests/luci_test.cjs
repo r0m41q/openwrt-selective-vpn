@@ -60,6 +60,12 @@ test('RPC failures, expired jobs and lost sessions do not expose response text',
 	await assert.rejects(f.api.call('execute'), /Unknown operation/);
 });
 
+test('a failure reason is kept apart from the message', async () => {
+	const f = apiFixture(method => method === 'job' ? { ok: true, state: 'complete', result: { ok: false, reason: '/etc/openvpn/ca.crt was not found.' } } : { ok: true, job: 'job-1' });
+	await assert.rejects(f.api.call('adopt_client', 'personal'),
+		error => error.reason === '/etc/openvpn/ca.crt was not found.' && /operation failed/.test(error.message));
+});
+
 test('job polling stops at its deadline or on navigation', async () => {
 	const f = apiFixture(method => method === 'job' ? { ok: true, state: 'running' } : { ok: true, job: 'job-1' });
 	await assert.rejects(f.api.call('clients'), /may still be running/);
@@ -831,4 +837,16 @@ test('an existing client lists every problem and can be copied into a profile', 
 	assert.equal(f.view.profiles.value, 'profile.ABC12345');
 	assert.match(f.view.feedback.textContent, /old client keeps running until you apply/);
 	assert.ok(!f.calls.some(call => ['apply', 'enable'].includes(call[0])));
+	for (const [reason, expected] of [['/etc/openvpn/ca.crt was not found.', /^The client could not be copied\. \/etc\/openvpn\/ca\.crt was not found\.$/], [undefined, /must be readable by root/]]) {
+		const failed = viewFixture(method => {
+			if (method === 'adopt_client')
+				throw Object.assign(new Error('The operation failed.'), { reason });
+			return summary(1);
+		});
+		failed.view.render({ ...baseData, settings: { enabled: '0', mode: 'external', selection: 'personal' } });
+		await settle();
+		failed.view.clients.value = 'personal';
+		await failed.view.run(() => failed.view.copyClient());
+		assert.match(failed.view.feedback.textContent, expected);
+	}
 });

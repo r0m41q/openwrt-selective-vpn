@@ -169,7 +169,15 @@ case "$operation" in
 	adopt_client)
 		client_name || exit 1
 		tun=$(next_tun) || exit 1
-		bundle=$(svpn_profile_adopt "$client" "$tun") || exit 1
+		work=$(mktemp -d "$runtime/adopt.XXXXXXXX") || exit 1
+		trap 'rm -rf -- "$work"' EXIT
+		if ! bundle=$(svpn_profile_adopt "$client" "$tun" 2> "$work/errors"); then
+			# the last message says why, for LuCI to show
+			json_add_boolean ok 0
+			json_add_string reason "$(tail -n 1 "$work/errors" | LC_ALL=C tr -cd ' -~' | cut -c 1-240)"
+			json_dump
+			exit 0
+		fi
 		id=${bundle##*/}
 		profile_bundle "$id" || exit 1
 		json_add_string id "$id" ;;

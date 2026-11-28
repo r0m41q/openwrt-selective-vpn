@@ -145,6 +145,43 @@ class ClientTests(Base):
         self.assertNotEqual(self.adopt(check=False).returncode, 0)
         self.assertEqual(set(self.f.profiles.iterdir()), before)
 
+    def test_relative_files_are_found_next_to_the_config(self):
+        self.client()
+        path = self.root / "client.conf"
+        path.write_text(path.read_text().replace(f"{self.root}/", ""))
+        bundle = self.adopt()
+        self.assertIn("<ca>", (bundle / "client.ovpn").read_text())
+        credentials = (bundle / "credentials").read_text()
+        self.assertEqual(credentials, "alice\nsecret\n")
+
+    def test_refused_files_say_why(self):
+        self.client()
+        key = self.root / "client.key"
+        cases = [
+            (lambda: key.chmod(0o666), "and its folders must be"),
+            (
+                lambda: key.write_bytes(b"\xef\xbb\xbf" + key.read_bytes()),
+                "has characters that are not plain ASCII",
+            ),
+            (key.unlink, "was not found"),
+        ]
+        for damage, reason in cases:
+            self.client()
+            damage()
+            error = self.adopt(check=False).stderr.decode()
+            self.assertTrue(error.startswith(f"{key} {reason}"), error)
+
+    def test_options_only_client_needs_full_paths(self):
+        self.write(
+            self.f.config / "openvpn",
+            "config openvpn 'office'\n option enabled '1'\n"
+            " option client '1'\n option dev 'tun'\n"
+            " list remote 'vpn.example 1194 udp'\n option ca 'ca.crt'\n",
+            0o644,
+        )
+        error = self.adopt("office", check=False).stderr.decode()
+        self.assertEqual(error, "Use a full path for ca.crt.\n")
+
     def test_unsafe_password_file_is_left_for_the_user(self):
         self.client()
         (self.root / "client.auth").chmod(0o666)
