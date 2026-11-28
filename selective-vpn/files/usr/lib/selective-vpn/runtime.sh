@@ -3,13 +3,24 @@
 svpn_service() (
 	[ "$#" -ge 2 ] || exit 1
 	case "$*" in
-		'openvpn start svpn_client'|'openvpn stop svpn_client'|'pbr reload'|'pbr stop'|'pbr running'|'pbr version'|'firewall reload') ;;
+		'openvpn start svpn_client'|'openvpn stop svpn_client'|'pbr reload'|'pbr stop'|'pbr version'|'firewall reload') ;;
 		# a client that a copied profile replaced
 		'openvpn start '*|'openvpn stop '*) [ "$#" -eq 3 ] && svpn_valid_identifier "$3" && ! svpn_reserved_identifier "$3" || exit 1 ;;
 		*) exit 1 ;;
 	esac
 	# the helper retains our locks until the bounded service group exits
 	setsid /bin/sh "$SVPN_LIBRARY_DIR/service-run" "$@" >/dev/null 2>&1
+)
+
+# PBR's own running check looks for its nft chains, which fw4 leaves empty
+# after a stop, so ask procd instead: 0 running, 1 stopped, 2 unknown
+svpn_pbr_running() (
+	[ "$#" -eq 0 ] || exit 2
+	runtime=$(svpn_runtime_directory) && work=$(mktemp -d "$runtime/pbr.XXXXXXXX") || exit 2
+	trap 'rm -rf -- "$work"' EXIT
+	ubus -t 5 call service list '{"name":"pbr"}' > "$work/pbr.json" 2>/dev/null || exit 2
+	[ "$(wc -c < "$work/pbr.json")" -le "$SVPN_MAX_SNAPSHOT_BYTES" ] || exit 2
+	svpn_json_field "$work/pbr.json" '@.pbr.instances.main' > /dev/null || exit 1
 )
 
 svpn_runtime_capture() (
@@ -105,7 +116,7 @@ svpn_vpn_ready() (
 svpn_pbr_health() (
 	[ "$#" -eq 1 ] && svpn_private_directory "$1" || exit 1
 	work=$1
-	svpn_service pbr running || exit 1
+	svpn_pbr_running || exit 1
 	ubus -t 5 call service list '{"name":"pbr"}' > "$work/pbr.json" 2>/dev/null || exit 1
 	[ "$(wc -c < "$work/pbr.json")" -le "$SVPN_MAX_SNAPSHOT_BYTES" ] || exit 1
 	gateways=$(svpn_json_field "$work/pbr.json" '@.pbr.instances.main.data.gateways[*].name') || exit 1
@@ -178,7 +189,9 @@ svpn_pbr_reload() (
 	# native PBR may return a warning status; inspect its actual state below
 	[ "$result" -le 1 ] || exit 1
 	if [ "$action" = stop ]; then
-		if svpn_service pbr running; then exit 1; fi
+		status=0
+		svpn_pbr_running || status=$?
+		[ "$status" -eq 1 ] || exit 1
 	fi
 )
 

@@ -284,6 +284,9 @@ elif command == "ubus":
                 }
             }
         )
+    elif args[3:4] == ['{"name":"pbr"}']:
+        running = {"instances": {"main": {"running": True}}}
+        emit({"pbr": running} if flag("pbr-running") else {})
     else:
         emit(dns_service())
 elif command == "uci":

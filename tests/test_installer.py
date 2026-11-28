@@ -203,6 +203,20 @@ class InstallerTests(unittest.TestCase):
             "selective-vpn", (backup / "first-installed").read_text()
         )
 
+    def test_running_pbr_restarts_after_the_new_dnsmasq(self):
+        service = self.root / "etc/init.d/pbr"
+        service.write_text(
+            (self.root / "etc/init.d/dnsmasq")
+            .read_text()
+            .replace("service dnsmasq", "service pbr")
+        )
+        service.chmod(0o755)
+        self.flag("pbr-running")
+        result = self.run_install("y\n")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        restarts = [call[1] for call in self.calls() if call[0] == "service"]
+        self.assertEqual(restarts, ["dnsmasq", "pbr"])
+
     def test_full_dnsmasq_needs_no_replacement(self):
         self.packages.pop("dnsmasq")
         self.packages["dnsmasq-full"] = "2.93-r2"

@@ -15,6 +15,46 @@ svpn_vpn_file_device() (
 	LC_ALL=C awk -v mode=inventory -f "$SVPN_LIBRARY_DIR/profile.awk" "$1"
 )
 
+# with dev tun OpenVPN names the device when it starts, so find the only
+# tunN device that no other client names, or print nothing
+svpn_dynamic_device() (
+	[ "$#" -eq 2 ] && svpn_private_directory "$1" || exit 1
+	work=$1 client=$2
+	claimed=' '
+	for other in $(awk -F '\t' '$1 == "S" && $3 == "openvpn" && $4 != "-" { print $4 }' "$work/openvpn.table"); do
+		[ "$other" != "$client" ] || continue
+		dev=$(svpn_table_get "$work/openvpn.table" "$other" dev) &&
+			path=$(svpn_table_get "$work/openvpn.table" "$other" config) || exit 1
+		[ -n "$dev" ] || [ -z "$path" ] || dev=$(svpn_vpn_file_device "$path" 2>/dev/null) || dev=''
+		claimed="$claimed$dev "
+	done
+	for path in "$SVPN_OPENVPN_DIR/"*.conf; do
+		[ -e "$path" ] || continue
+		dev=$(svpn_vpn_file_device "$path" 2>/dev/null) || dev=''
+		claimed="$claimed$dev "
+	done
+	found=''
+	for path in "$SVPN_SYS_CLASS_NET/"tun*; do
+		name=${path##*/}
+		case "$name" in tun|tun*[!0-9]*) continue ;; esac
+		case "$claimed" in *" $name "*) continue ;; esac
+		# two candidates could be either client's
+		[ -z "$found" ] || exit 0
+		found=$name
+	done
+	printf '%s\n' "$found"
+)
+
+# the device a replaced client had in the confirmed change
+svpn_adopted_device_confirmed() (
+	[ "$#" -eq 1 ] || exit 1
+	if [ ! -e "$SVPN_PRIVATE_DIR/confirmed" ] && [ ! -L "$SVPN_PRIVATE_DIR/confirmed" ]; then exit 0; fi
+	confirmed=$(svpn_tx_pointer confirmed) && svpn_tx_load "$confirmed" || exit 1
+	[ -e "$tx/lifecycle/after.adopted" ] && [ -e "$tx/lifecycle/after.adopted_device" ] || exit 0
+	[ "$(svpn_state_read "$tx/lifecycle/after.adopted")" = "$1" ] || exit 0
+	svpn_state_read "$tx/lifecycle/after.adopted_device"
+)
+
 svpn_network_owned() (
 	[ "$#" -eq 1 ] && svpn_private_directory "$1" || exit 1
 	if [ ! -e "$SVPN_PRIVATE_DIR/confirmed" ] && [ ! -L "$SVPN_PRIVATE_DIR/confirmed" ]; then exit 0; fi
@@ -71,6 +111,11 @@ svpn_network_prepare() (
 			adopted_path=$(svpn_table_get "$work/openvpn.table" "$adopted" config) &&
 				adopted_device=$(svpn_table_get "$work/openvpn.table" "$adopted" dev) || exit 1
 			[ -n "$adopted_device" ] || [ -z "$adopted_path" ] || adopted_device=$(svpn_vpn_file_device "$adopted_path" 2>/dev/null) || :
+			if [ "$adopted_device" = tun ]; then
+				adopted_device=$(svpn_dynamic_device "$work" "$adopted") || exit 1
+				# a stopped client has no device, keep the one seen when it was replaced
+				[ -n "$adopted_device" ] || adopted_device=$(svpn_adopted_device_confirmed "$adopted") || exit 1
+			fi
 			[ -z "$adopted_device" ] || svpn_valid_netdev "$adopted_device" || adopted_device=''
 		else
 			adopted=''
@@ -137,12 +182,23 @@ svpn_network_prepare() (
 		[ "$other" != "$client" ] && [ "$other" != "$adopted" ] || continue
 		other_dev=$(svpn_table_get "$work/openvpn.table" "$other" dev) || exit 1
 		other_path=$(svpn_table_get "$work/openvpn.table" "$other" config) || exit 1
+		enabled=$(svpn_table_get "$work/openvpn.table" "$other" enabled) &&
+			enable=$(svpn_table_get "$work/openvpn.table" "$other" enable) || exit 1
+		on=0
+		[ "$enabled" != 1 ] && [ "$enable" != 1 ] || on=1
+		[ -n "$other_dev" ] || other_dev=$(svpn_vpn_file_device "$other_path" 2>/dev/null) || other_dev=''
 		if [ -z "$other_dev" ]; then
-			other_dev=$(svpn_vpn_file_device "$other_path") || {
-				svpn_state_error 'Give each existing OpenVPN client a stable explicit device name.'; exit 1;
-			}
+			# a disabled client that cannot start as it is, like the shipped samples
+			[ "$on" = 1 ] || continue
+			svpn_state_error 'Give each existing OpenVPN client a stable explicit device name.'; exit 1
 		fi
-		svpn_valid_netdev "$other_dev" && [ "$other_dev" != tun ] || exit 1
+		svpn_valid_netdev "$other_dev" || exit 1
+		# with dev tun OpenVPN takes the first free tunN, never a tun_sv name
+		if [ "$other_dev" = tun ]; then
+			case "$tun" in tun[0-9]|tun[0-9][0-9]) ;; *) continue ;; esac
+			[ "$on" = 1 ] || continue
+			svpn_state_error 'Another OpenVPN client may take the selected TUN device. Give it a stable explicit device name.'; exit 1
+		fi
 		[ "$other_dev" != "$tun" ] || { svpn_state_error 'Another OpenVPN client uses the selected TUN device.'; exit 1; }
 	done < "$work/clients"
 	for path in "$SVPN_OPENVPN_DIR/"*.conf; do

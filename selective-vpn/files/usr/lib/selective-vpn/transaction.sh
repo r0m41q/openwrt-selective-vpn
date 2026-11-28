@@ -62,7 +62,8 @@ svpn_tx_begin() (
 	fi
 	svpn_tx_prune || exit 1
 	svpn_state_budget "$SVPN_PRIVATE_DIR" || exit 1
-	id=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n') || exit 1
+	# stock busybox has no od, the kernel hands out random ids instead
+	id=$(tr -d '\n-' < /proc/sys/kernel/random/uuid) || exit 1
 	svpn_state_id "$id" || exit 1
 	tx=$SVPN_PRIVATE_DIR/transactions/$id
 	mkdir -m 700 "$tx" || exit 1

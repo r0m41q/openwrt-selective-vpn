@@ -33,6 +33,8 @@ FILENAME == eligible {
 	}
 	if (dev != "" && index(skip, " " dev " ")) next
 	if (dev == tun || (old_tun != "" && dev == old_tun)) {
+		# the kernel gives every tunnel an IPv6 link-local route
+		if (family == 6 && $1 == "fe80::/64" && proto == "kernel" && !via) next
 		if (family == 6 || via || proto != "kernel" || $1 == "default") { bad = 1; next }
 		cidr = $1
 		if (index(cidr, "/") == 0) cidr = cidr "/32"

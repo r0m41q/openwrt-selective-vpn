@@ -364,9 +364,29 @@ class NetworkTests(unittest.TestCase):
         self.reject(mode="external", selection="missing")
         self.append(
             "openvpn",
-            "config openvpn 'other'\n option enabled '0'\n option dev 'tun'\n",
+            "config openvpn 'other'\n option enabled '1'\n"
+            " option config '/missing.conf'\n",
         )
         self.reject()
+
+    def test_shipped_samples_and_dev_tun_clients_are_accepted(self):
+        # the disabled sections openvpn-openssl installs
+        self.append(
+            "openvpn",
+            "config openvpn 'custom_config'\n option enabled '0'\n"
+            " option config '/etc/openvpn/my-vpn.conf'\n"
+            "config openvpn 'sample_server'\n option enabled '0'\n"
+            " option dev 'tun'\n"
+            "config openvpn 'sample_client'\n option enabled '0'\n"
+            " option client '1'\n option dev 'tun'\n",
+        )
+        self.plan()
+        # OpenVPN never gives a tun_sv name to dev tun
+        self.append(
+            "openvpn",
+            "config openvpn 'other'\n option enabled '1'\n option dev 'tun'\n",
+        )
+        self.plan()
 
     def test_external_uci_hooks_and_device_type_are_not_changed(self):
         self.external()

@@ -23,7 +23,6 @@ class ReportTests(unittest.TestCase):
         self.root = self.lifecycle.root
         self.write = self.lifecycle.write
         self.setup = self.lifecycle.setup + '. "$SVPN_LIBRARY_DIR/report.sh"; '
-        (self.root / "strict-jsonfilter").touch(mode=0o600)
         self.write(self.root / "logs", "")
         self.write(
             self.root / "bin/logread",

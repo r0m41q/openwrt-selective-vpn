@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-selective-vpn
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 PKG_LICENSE:=MIT
 
 include $(INCLUDE_DIR)/package.mk
@@ -33,6 +33,12 @@ define Package/luci-app-selective-vpn/install
 	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-selective-vpn.json $(1)/usr/share/luci/menu.d/
 	$(INSTALL_DIR) $(1)/usr/share/licenses/luci-app-selective-vpn
 	$(INSTALL_DATA) ./LICENSE $(1)/usr/share/licenses/luci-app-selective-vpn/LICENSE
+endef
+
+# rpcd loads the ubus object and its permissions only when it starts
+define Package/luci-app-selective-vpn/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || /etc/init.d/rpcd reload 2>/dev/null || :
 endef
 
 $(eval $(call BuildPackage,luci-app-selective-vpn))

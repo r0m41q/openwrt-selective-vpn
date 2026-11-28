@@ -785,3 +785,37 @@ started"; sleep 30; fi\n'
                 capture_output=True,
             )
             self.assertNotEqual(result.returncode, 0, route)
+
+    def test_route_gate_allows_only_link_local_ipv6_on_the_tunnel(self):
+        work = self.root / "gate"
+        work.mkdir(mode=0o700)
+        self.write(work / "eligible", "192.168.8.0/24\n")
+        self.write(work / "before", "fe80::/64 dev eth1 proto kernel\n")
+        for route, safe in (
+            ("fe80::/64 dev tun_sv0 proto kernel metric 256 pref medium", 1),
+            ("2001:db8::/64 dev tun_sv0 proto kernel metric 256", 0),
+            ("fe80::/64 via fe80::1 dev tun_sv0 proto kernel", 0),
+        ):
+            self.write(
+                work / "after", (work / "before").read_text() + route + "\n"
+            )
+            result = subprocess.run(
+                [
+                    "awk",
+                    "-v",
+                    "tun=tun_sv0",
+                    "-v",
+                    "family=6",
+                    "-v",
+                    f"eligible={work / 'eligible'}",
+                    "-v",
+                    f"before={work / 'before'}",
+                    "-f",
+                    str(self.f.library / "route-check.awk"),
+                    str(work / "eligible"),
+                    str(work / "before"),
+                    str(work / "after"),
+                ],
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode == 0, bool(safe), route)

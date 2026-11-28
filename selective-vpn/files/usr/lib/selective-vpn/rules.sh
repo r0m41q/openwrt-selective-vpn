@@ -115,7 +115,8 @@ svpn_rules_prepare() (
 		{
 			printf "config active_rule 'svpn_rule_%s'\n" "$name"
 			[ -z "$address" ] || printf "\toption address '%s'\n" "$address"
-			printf "\toption proto '%s'\n\toption dest_port '%s'\n" "$(cat "$row/proto")" "$(cat "$row/dest_port")"
+			printf "\toption proto '%s'\n" "$(cat "$row/proto")"
+			[ ! -s "$row/dest_port" ] || printf "\toption dest_port '%s'\n" "$(cat "$row/dest_port")"
 			for value in $destinations; do printf "\tlist destinations '%s'\n" "$value"; done
 			for value in $presets; do printf "\tlist preset '%s'\n" "$value"; done
 			for value in $adopt; do printf "\tlist adopt '%s'\n" "$value"; done

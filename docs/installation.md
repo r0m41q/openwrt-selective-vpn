@@ -27,7 +27,7 @@ Routing stays disabled after installation. Open **Services → Selective VPN** i
 
 ## DNS
 
-Automatic preparation supports one running dnsmasq instance that owns the local DNS listeners. Custom resolver files, snippets, listener settings and other resolvers need manual preparation. Replacing dnsmasq can pause DNS and DHCP briefly. The installer stops if APK would change an unrelated package. A dnsmasq-full build without nftset support must be replaced by hand.
+Automatic preparation supports one running dnsmasq instance that owns the local DNS listeners. Custom resolver files, snippets, listener settings and other resolvers need manual preparation. Replacing dnsmasq briefly pauses DNS and DHCP, and restarts PBR if it runs so domain policies use the new resolver. The installer stops if APK would change an unrelated package. A dnsmasq-full build without nftset support must be replaced by hand.
 
 ## Recovery
 

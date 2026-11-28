@@ -188,9 +188,11 @@ return view.extend({
 			return E('tr', { 'class': 'tr' }, [E('td', { 'class': 'td' }, [policy.label || policy.section || _('Unnamed')]),
 				E('td', { 'class': 'td' }, [text])]);
 		});
+		const empty = !this.vpn.selection ? _('Choose a VPN on the VPN page to see which PBR policies can be imported.') :
+			!this.policiesLoaded ? _('PBR policies could not be loaded. Reload this page.') : _('No other PBR policies were found.');
 		this.policyArea.replaceChildren(rows.length ? E('table', { 'class': 'table' }, [E('tr', { 'class': 'tr table-titles' },
 			[_('Policy'), _('Result')].map(text => E('th', { 'class': 'th' }, [text])))].concat(rows)) :
-			E('p', {}, [_('No other PBR policies were found.')]),
+			E('p', {}, [empty]),
 			...(skipped || []).map(rule => E('p', { 'class': 'alert-message warning' }, [_('Rule ') + rule +
 				_(' has its own routes, so this device does not get the imported Global routes. Add them to the rule if it needs them.')])));
 	},
@@ -205,6 +207,7 @@ return view.extend({
 		const result = await api.call('import_pbr', this.vpn.mode, this.vpn.selection, text);
 		this.rows = routing.rows(result.rules, this.presets);
 		const report = routing.policies(result.policies);
+		this.policiesLoaded = true;
 		this.policies = report.filter(policy => policy.status !== 'global_skips');
 		this.renderRows();
 		this.invalidate();
@@ -360,7 +363,8 @@ return view.extend({
 		this.importButton = button(_('Import policies'), () => this.importPolicies());
 		this.policyArea = E('div');
 		// a dry run reports where each policy would go
-		this.policies = routing.policies(data[4] && data[4].policies).filter(policy => policy.status !== 'global_skips')
+		this.policiesLoaded = !!data[4];
+		this.policies =routing.policies(data[4] && data[4].policies).filter(policy => policy.status !== 'global_skips')
 			.map(policy => policy.status === 'imported' ? Object.assign(policy, { status: 'ok' }) : policy);
 		this.ruleArea = E('div');
 		this.previewArea = E('div');

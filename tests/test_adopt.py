@@ -65,6 +65,11 @@ class Base(unittest.TestCase):
             self.assertEqual(result.returncode, 0, lifecycle.tail(result))
         return result
 
+    def change(self, operation, *args):
+        identifier = self.life.call(operation, *args).stdout.decode().strip()
+        self.assertRegex(identifier, r"^[a-f0-9]{32}$")
+        self.life.call("confirm", identifier)
+
     def client(self):
         for name, value in {
             "ca.crt": profile.CERTIFICATE,
@@ -297,11 +302,6 @@ class AdoptLifecycleTests(Base):
         )
         self.run_function("svpn_pbr_import", "managed", "profile.ABC12345", 1)
 
-    def change(self, operation, *args):
-        identifier = self.life.call(operation, *args).stdout.decode().strip()
-        self.assertRegex(identifier, r"^[a-f0-9]{32}$")
-        self.life.call("confirm", identifier)
-
     def taken_over(self):
         pbr = (self.f.config / "pbr").read_text()
         openvpn = (self.f.config / "openvpn").read_text()
@@ -371,6 +371,84 @@ class AdoptLifecycleTests(Base):
         self.change("uninstall", "192.168.8.2")
         self.assertIn("option name 'Mine'", path.read_text())
         self.assertNotIn("option name 'Gaming'", path.read_text())
+
+
+class DynamicDeviceTests(Base):
+    # a client with plain dev tun gets its device name from OpenVPN
+    def setUp(self):
+        super().setUp()
+        profile = self.n.external()
+        profile.write_text(
+            profile.read_text().replace("dev tun_user", "dev tun")
+        )
+        for package in ("openvpn", "network"):
+            path = self.f.config / package
+            path.write_text(
+                path.read_text()
+                .replace(" option dev 'tun_user'\n", "")
+                .replace("'tun_user'", "'tun0'")
+            )
+        self.n.live[-1]["l3_device"] = "tun0"
+        self.n.save_live()
+        (self.root / "client-personal").touch()
+        self.write(
+            self.f.bundle / "summary",
+            "auth_required=0\nadopted_client=personal\n",
+        )
+        path = self.f.config / "pbr"
+        path.write_text(
+            path.read_text()
+            + policy(
+                "gaming",
+                name="Gaming",
+                src_addr="192.168.8.20",
+                dest_addr=STATIC,
+            )
+        )
+        self.device = self.root / "sysnet/tun0"
+        self.write(
+            self.root / "client-route",
+            "10.9.0.0/24 dev tun0 proto kernel scope link src 10.9.0.5\n",
+        )
+
+    def report(self):
+        result = self.run_function(
+            "svpn_pbr_import", "managed", "profile.ABC12345", 0
+        )
+        return {
+            tuple(line.split("\t")[2:4])
+            for line in result.stdout.decode().splitlines()
+        }
+
+    def test_import_finds_the_running_device(self):
+        self.assertIn(("Gaming", "interface"), self.report())
+        self.device.mkdir(parents=True)
+        self.assertIn(("Gaming", "imported"), self.report())
+        # a second tunnel could belong to either client
+        (self.root / "sysnet/tun1").mkdir()
+        self.assertIn(("Gaming", "interface"), self.report())
+        other = "config openvpn 'other'\n option dev 'tun1'\n"
+        self.n.append("openvpn", other)
+        self.assertIn(("Gaming", "imported"), self.report())
+
+    def test_apply_leaves_the_old_tunnel_out_of_local_routes(self):
+        self.device.mkdir(parents=True)
+        self.run_function("svpn_pbr_import", "managed", "profile.ABC12345", 1)
+        identifier = self.life.call("apply", *APPLY).stdout.decode().strip()
+        self.assertRegex(identifier, r"^[a-f0-9]{32}$")
+        self.life.call("confirm", identifier)
+        self.assertNotIn("'gaming'", (self.f.config / "pbr").read_text())
+
+    def test_disable_after_a_reconnect_brings_the_client_back(self):
+        self.device.mkdir(parents=True)
+        self.run_function("svpn_pbr_import", "managed", "profile.ABC12345", 1)
+        self.change("apply", *APPLY)
+        # the stopped client no longer has a device to find
+        self.device.rmdir()
+        self.change("reconnect", "192.168.8.2")
+        self.change("disable", "192.168.8.2")
+        self.assertTrue((self.root / "client-personal").exists())
+        self.assertIn("'gaming'", (self.f.config / "pbr").read_text())
 
 
 if __name__ == "__main__":

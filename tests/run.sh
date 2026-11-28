@@ -27,7 +27,7 @@ else
 	if command -v busybox >/dev/null 2>&1; then
 		shells='sh busybox'
 		busybox_bin=$(command -v busybox)
-		for applet in awk cat chmod cmp cp cut date df du grep head id ls mkdir mktemp mv od readlink rm rmdir sha256sum sleep sort stat sync tail timeout tr wc; do
+		for applet in awk cat chmod cmp cp cut date df du grep head id ls mkdir mktemp mv readlink rm rmdir sha256sum sleep sort stat sync tail timeout tr wc; do
 			ln -s "$busybox_bin" "$applet_dir/$applet"
 		done
 	else

@@ -804,6 +804,13 @@ test('importing PBR policies sends the edited rows and reloads them', async () =
 	assert.equal(empty.view.importButton.disabled, true);
 });
 
+test('a failed policy check is not reported as no policies', () => {
+	const failed = routingFixture(() => reviewResult(), true, routingData([null]));
+	assert.match(texts(failed.view.policyArea).join('|'), /could not be loaded/);
+	const none = routingFixture(() => reviewResult(), true, routingData([{ policies: '' }]));
+	assert.match(texts(none.view.policyArea).join('|'), /No other PBR policies were found/);
+});
+
 test('an existing client lists every problem and can be copied into a profile', async () => {
 	const f = viewFixture(method => method === 'client_check' ? { ok: true, problems: 'device\t\nroutes\t\nunsupported\tProfile line 3: Unsupported profile option.\nbogus\t\n' } :
 		method === 'adopt_client' ? { ok: true, id: 'profile.ABC12345' } : summary(1));

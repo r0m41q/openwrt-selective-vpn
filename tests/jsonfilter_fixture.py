@@ -44,6 +44,7 @@ def query(path, expression):
 
 if __name__ == "__main__":
     try:
-        query(*sys.argv[1:])
+        # like jsonfilter, fail when nothing matches
+        sys.exit(0 if query(*sys.argv[1:]) else 1)
     except (ValueError, TypeError, OSError):
         sys.exit(1)

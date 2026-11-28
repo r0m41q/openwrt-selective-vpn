@@ -39,6 +39,9 @@ def export(path):
         elif (
             command[0] in ("option", "list") and len(command) == 3 and section
         ):
+            # real uci drops empty options but keeps empty list entries
+            if command[0] == "option" and command[2] == "":
+                continue
             lines.append(
                 "\t"
                 + command[0]

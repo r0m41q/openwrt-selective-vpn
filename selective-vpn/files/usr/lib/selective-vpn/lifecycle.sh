@@ -34,7 +34,7 @@ svpn_life_preflight() (
 	cp "$SVPN_CONFIG_DIR/pbr" "$1/pbr.preflight" && chmod 600 "$1/pbr.preflight" || exit 1
 	svpn_uci_export "$1/pbr.preflight" > "$1/pbr.preflight.export" || exit 1
 	svpn_uci_record pbr.config.enabled read "$1/pbr.preflight.export" > "$1/pbr.enabled" || exit 1
-	if svpn_service pbr running; then
+	if svpn_pbr_running; then
 		grep -qx "[[:space:]]*option enabled '1'" "$1/pbr.enabled" && svpn_pbr_health "$1" || exit 1
 	elif grep -qx "[[:space:]]*option enabled '1'" "$1/pbr.enabled"; then
 		svpn_state_error 'Repair the existing PBR service before applying changes.'; exit 1
@@ -203,7 +203,7 @@ svpn_life_metadata() (
 			svpn_state_mark "$meta/$direction.$key" "$value" || exit 1
 		done
 	done
-	if svpn_service pbr running; then running=1; else running=0; fi
+	if svpn_pbr_running; then running=1; else running=0; fi
 	svpn_state_mark "$meta/pbr.before" "$running" || exit 1
 	cp "$SVPN_CONFIG_DIR/dhcp" "$meta/dhcp.original" && chmod 600 "$meta/dhcp.original" || exit 1
 	# include every non-tunnel local subnet when checking connected routes
@@ -422,7 +422,8 @@ svpn_life_apply() (
 	# all interpolated values have already passed their list validators
 	{
 		printf "config settings 'svpn_active'\n\toption enabled '1'\n\toption mode '%s'\n\toption selection '%s'\n" "$mode" "$selection"
-		printf "\toption networks '%s'\n\toption ipv6_acknowledged '1'\n" "$(printf '%s' "$networks" | tr '\n' ' ')"
+		[ -z "$networks" ] || printf "\toption networks '%s'\n" "$(printf '%s' "$networks" | tr '\n' ' ')"
+		printf "\toption ipv6_acknowledged '1'\n"
 	} | svpn_life_want "$work" section selective-vpn.svpn_active present || exit 1
 	printf "\toption enabled '1'\n" | svpn_life_want "$work" option selective-vpn.main.enabled present || exit 1
 	adopted=$(svpn_state_read "$network/adopted") || exit 1
@@ -552,7 +553,7 @@ svpn_life_confirm() (
 		svpn_resource_read option pbr.config.enabled "$meta/enabled" "$meta" || exit 1
 		if grep -qx "[[:space:]]*option enabled '1'" "$meta/enabled"; then
 			svpn_pbr_health "$meta" && svpn_pbr_policies "$meta" || exit 1
-		elif svpn_service pbr running; then exit 1; fi
+		elif svpn_pbr_running; then exit 1; fi
 	fi
 	if [ "$(svpn_state_read "$meta/dns")" = dnsmasq.nftset ]; then svpn_runtime_dns "$meta" || exit 1; fi
 	[ -n "$tun" ] || tun=svpn_absent

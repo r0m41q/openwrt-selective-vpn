@@ -647,7 +647,7 @@ fi
 printf '%s\n' 'Proposed APK changes:'
 cat "$work/plan"
 if [ "$dns_change" -eq 1 ]; then
-	printf '%s\n' 'Replace dnsmasq with dnsmasq-full. DNS and DHCP may pause briefly.'
+	printf '%s\n' 'Replace dnsmasq with dnsmasq-full. DNS, DHCP and a running PBR restart briefly.'
 fi
 printf '%s\n' "Private recovery copy: $backup" 'Routing stays disabled. Existing VPN profiles and policies are preserved.'
 confirm 'Install these packages?' || { printf '%s\n' 'Installation cancelled.'; exit 0; }
@@ -694,6 +694,11 @@ for name in $saved_files; do
 done
 if [ "$dns_change" -eq 1 ]; then
 	"$init/dnsmasq" restart > /dev/null 2>&1 || die 'Cannot restart dnsmasq-full.'
+	# a running PBR picked its domain resolver when it started
+	if [ -x "$init/pbr" ] && ubus call service list '{"name":"pbr"}' > "$work/pbr-service" 2>/dev/null &&
+		jsonfilter -i "$work/pbr-service" -e '@.pbr.instances.main' > /dev/null 2>&1; then
+		"$init/pbr" restart > /dev/null 2>&1 || printf '%s\n' 'PBR did not restart. Restart it before setting up routing.'
+	fi
 fi
 step 'Checking DNS.'
 dns_features && dns_probe || die 'The DNS check failed after installation.'

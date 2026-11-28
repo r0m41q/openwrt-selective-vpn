@@ -121,6 +121,8 @@ svpn_pbr_interfaces() (
 		path=$(svpn_table_get "$work/openvpn.table" "$client" config) || exit 1
 		[ -n "$path" ] && dev=$(svpn_vpn_file_device "$path" 2>/dev/null) || exit 0
 	fi
+	[ "$dev" != tun ] || dev=$(svpn_dynamic_device "$work" "$client") || exit 1
+	[ -n "$dev" ] || exit 0
 	awk -F '\t' -v dev="$dev" '$1 == "S" { interface[$2] = ($3 == "interface" ? $4 : "") }
 		$1 == "V" && ($3 == "device" || $3 == "ifname") && $4 == dev && interface[$2] != "" { print interface[$2] }' "$work/network.table"
 )

@@ -39,9 +39,11 @@ def service(name, action, *rest):
         if action == "version":
             print(text("version"))
         elif action == "running":
-            sys.exit(0 if flag("pbr-running") else 1)
+            # like PBR 1.2.2, which only checks chains that fw4 keeps
+            sys.exit(0 if flag("pbr-running") or flag("pbr-chains") else 1)
         elif action == "reload":
             (root / "pbr-running").touch(mode=0o600)
+            (root / "pbr-chains").touch(mode=0o600)
             if flag("break-forwarding"):
                 (root / "proc/sys/net/ipv4/ip_forward").write_text("0\n")
             if flag("change-wan"):
@@ -109,8 +111,8 @@ if command == "service":
 elif command == "fw4":
     sys.exit(1 if flag("bad-firewall") else 0)
 elif command == "jsonfilter":
-    matched = query(args[1], args[3])
-    if flag("strict-jsonfilter") and not matched:
+    # like jsonfilter, fail when nothing matches
+    if not query(args[1], args[3]):
         sys.exit(1)
 elif command == "ubus":
     _, _, _, obj, method, *payload = args
@@ -145,6 +147,9 @@ elif command == "ubus":
                     }
                 }
             )
+        elif name == "pbr" and not flag("pbr-running"):
+            # procd forgets a stopped PBR
+            emit({})
         elif name == "pbr":
             errors = (
                 [{"code": "errorFailedSetup"}] if flag("pbr-error") else []
@@ -191,6 +196,10 @@ elif command == "ip":
         ["-6", "-o", "route", "show"],
     ):
         print(text("routes" + args[0][1:]), end="")
+        # the tunnel of a client that a copied profile replaced
+        if args[0] == "-4" and flag("client-personal"):
+            if (root / "client-route").exists():
+                print(text("client-route"), end="")
         if args[0] == "-4" and flag("vpn-running"):
             print(
                 "10.9.0.0/24 dev tun_sv0 proto kernel scope link src 10.9.0.2"

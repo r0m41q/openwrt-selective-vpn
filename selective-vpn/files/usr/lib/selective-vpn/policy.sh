@@ -10,8 +10,11 @@ svpn_policy_resource() (
 
 svpn_policy_section() (
 	[ "$#" -eq 7 ] || exit 1
-	printf "config policy '%s'\n\toption name '%s'\n\toption enabled '1'\n\toption interface '%s'\n\toption chain 'prerouting'\n\toption proto '%s'\n\toption dest_port '%s'\n\toption src_addr '%s'\n\toption dest_addr '%s'\n" \
-		"$1" "$2" "$3" "$6" "$7" "$4" "$5"
+	printf "config policy '%s'\n\toption name '%s'\n\toption enabled '1'\n\toption interface '%s'\n\toption chain 'prerouting'\n\toption proto '%s'\n" \
+		"$1" "$2" "$3" "$6"
+	# uci drops empty options, so all ports means no dest_port at all
+	[ -z "$7" ] || printf "\toption dest_port '%s'\n" "$7"
+	printf "\toption src_addr '%s'\n\toption dest_addr '%s'\n" "$4" "$5"
 )
 
 svpn_policy_owned() (
